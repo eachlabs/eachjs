@@ -2,6 +2,11 @@ const packageJson = require("./package.json");
 
 const prediction = require("./lib/predictions");
 const flow = require("./lib/flow");
+const { keysIn, safeError } = require("./lib/key");
+
+/** Browsers hide the status of a redirect and only give this type. */
+const isRedirect = ({ status, type }) =>
+  type === "opaqueredirect" || (status >= 300 && status < 400);
 
 /**
  * Each API Client
@@ -27,9 +32,18 @@ class Each {
    *
    * */
   constructor(options = {}) {
-    this.auth =
+    let auth =
       options.auth ||
       (typeof process !== "undefined" && process.env.EACH_API_KEY);
+    // A getter, because console.log and console.dir print a getter without its value.
+    Object.defineProperty(this, "auth", {
+      get: () => auth,
+      set: (value) => {
+        auth = value;
+      },
+      enumerable: true,
+      configurable: true,
+    });
     this.flowBaseUrl =
       options.flowBaseUrl || "https://flows.eachlabs.ai/api/v1";
     this.baseUrl = options.apiBaseUrl || "https://api.eachlabs.ai/v1";
@@ -164,12 +178,14 @@ class Each {
     if (options.type === "flow") {
       baseUrl = this.flowBaseUrl;
     }
-    let url;
 
-    url = new URL(
-      route.startsWith("/") ? route.slice(1) : route,
-      baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`
-    );
+    const base = new URL(baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+    const url = new URL(route.startsWith("/") ? route.slice(1) : route, base);
+    if (!url.href.startsWith(base.href)) {
+      throw new Error(
+        "[EACH] [ERROR] The route leads away from the API address"
+      );
+    }
 
     const { method = "GET", params = {}, data } = options;
 
@@ -189,24 +205,33 @@ class Each {
       }
     }
 
+    const keys = keysIn(headers);
     const init = {
       method,
       headers,
       body: data ? JSON.stringify(data) : undefined,
+      // A redirect would send the key on to the address that the answer names.
+      redirect: keys.length > 0 ? "manual" : "follow",
     };
 
-    console.log(init);
     const _fetch = this.fetch;
-    console.log(url.href);
-    const response = await _fetch(url, init);
+    try {
+      const response = await _fetch(url, init);
+      if (response.ok) return response;
 
-    if (!response.ok) {
-      const request = new Request(url, init);
       const responseText = await response.text();
-      throw new Error("Request failed: " + responseText);
+      const reason = isRedirect(response)
+        ? "the answer is a redirect, and a request with an API key does not follow redirects"
+        : responseText;
+      throw new Error("Request failed: " + reason);
+    } catch (error) {
+      throw safeError(error, keys);
     }
+  }
 
-    return response;
+  /** Leaves the API key out of JSON.stringify(client). */
+  toJSON() {
+    return { ...this, auth: undefined };
   }
 }
 
