@@ -33,6 +33,8 @@ const each = new Each({
 
 Keep the key on your server. Code that runs in a browser shows the key to every visitor.
 
+A request with a key does not follow redirects, because the key would go along to the next address.
+
 
 
 ## Flow Methods

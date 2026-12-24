@@ -18,7 +18,7 @@
     "lib"
   ],
   "scripts": {
-    "test": "node --test",
+    "test": "node test/request.test.js",
     "prepublishOnly": "npm test"
   },
   "keywords": [

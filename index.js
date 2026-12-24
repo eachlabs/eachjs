@@ -2,11 +2,11 @@ const packageJson = require("./package.json");
 
 const prediction = require("./lib/predictions");
 const flow = require("./lib/flow");
+const { keysIn, safeError } = require("./lib/key");
 
-function withoutKey(text, auth) {
-  const key = String(auth || "").trim();
-  return key ? text.replaceAll(key, "[API key]") : text;
-}
+/** Browsers hide the status of a redirect and only give this type. */
+const isRedirect = ({ status, type }) =>
+  type === "opaqueredirect" || (status >= 300 && status < 400);
 
 /**
  * Each API Client
@@ -32,12 +32,17 @@ class Each {
    *
    * */
   constructor(options = {}) {
-    // Not enumerable, so that a printed or serialized client does not show the key.
+    let auth =
+      options.auth ||
+      (typeof process !== "undefined" && process.env.EACH_API_KEY);
+    // A getter, because console.log and console.dir print a getter without its value.
     Object.defineProperty(this, "auth", {
-      value:
-        options.auth ||
-        (typeof process !== "undefined" && process.env.EACH_API_KEY),
-      writable: true,
+      get: () => auth,
+      set: (value) => {
+        auth = value;
+      },
+      enumerable: true,
+      configurable: true,
     });
     this.flowBaseUrl =
       options.flowBaseUrl || "https://flows.eachlabs.ai/api/v1";
@@ -173,12 +178,14 @@ class Each {
     if (options.type === "flow") {
       baseUrl = this.flowBaseUrl;
     }
-    let url;
 
-    url = new URL(
-      route.startsWith("/") ? route.slice(1) : route,
-      baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`
-    );
+    const base = new URL(baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+    const url = new URL(route.startsWith("/") ? route.slice(1) : route, base);
+    if (!url.href.startsWith(base.href)) {
+      throw new Error(
+        "[EACH] [ERROR] The route leads away from the API address"
+      );
+    }
 
     const { method = "GET", params = {}, data } = options;
 
@@ -198,30 +205,33 @@ class Each {
       }
     }
 
-    try {
-      new Headers(headers);
-    } catch {
-      // The original error repeats the header value, which can be the API key.
-      throw new Error(
-        "[EACH] [ERROR] A request header has a character that is not allowed. Check the API key"
-      );
-    }
-
+    const keys = keysIn(headers);
     const init = {
       method,
       headers,
       body: data ? JSON.stringify(data) : undefined,
+      // A redirect would send the key on to the address that the answer names.
+      redirect: keys.length > 0 ? "manual" : "follow",
     };
 
     const _fetch = this.fetch;
-    const response = await _fetch(url, init);
+    try {
+      const response = await _fetch(url, init);
+      if (response.ok) return response;
 
-    if (!response.ok) {
       const responseText = await response.text();
-      throw new Error("Request failed: " + withoutKey(responseText, auth));
+      const reason = isRedirect(response)
+        ? "the answer is a redirect, and a request with an API key does not follow redirects"
+        : responseText;
+      throw new Error("Request failed: " + reason);
+    } catch (error) {
+      throw safeError(error, keys);
     }
+  }
 
-    return response;
+  /** Leaves the API key out of JSON.stringify(client). */
+  toJSON() {
+    return { ...this, auth: undefined };
   }
 }
 
