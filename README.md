@@ -19,10 +19,11 @@ Create a new client with your API key
 ```javascript
 // CommonJS as default
 const Each = require('@eachlabs/aiflow');
+```
 
+```javascript
 // ESM
 import Each from '@eachlabs/aiflow';
-
 ```
 
 ```javascript
@@ -35,6 +36,8 @@ Keep the key on your server. Code that runs in a browser shows the key to every 
 
 A request with a key does not follow redirects, because the key would go along to the next address.
 
+The examples below use `await`. In a CommonJS file, put them inside an `async` function.
+
 
 
 ## Flow Methods
@@ -46,7 +49,7 @@ For more information, please refer to the [Each Flow API documentation](https://
 ### Trigger a Flow
 
 ```javascript
-const flow = await each.flows.trigger("flowId", {
+const flow = await each.flow.trigger("flowId", {
   image: "https://example.com/image.jpg",
   caption: false,
   question: "",
@@ -59,25 +62,25 @@ const flow = await each.flows.trigger("flowId", {
 ### Get a Flow
 
 ```javascript
-const flow = await each.flows.get("flowId");
+const flow = await each.flow.get("flowId");
 ```
 
 ### Get all Flows
 
 ```javascript
-const flows = await each.flows.list();
+const flows = await each.flow.list();
 ```
 
 ### Get a Flow Execution
 
 ```javascript
-const flowExecution = await each.flows.getExecution("flowId", "executionId");
+const flowExecution = await each.flow.execution("flowId", "executionId");
 ```
 
 ### Get all executions of a Flow
 
 ```javascript
-const executions = await each.flows.getExecutions("flowId");
+const executions = await each.flow.executions("flowId");
 ```
 
 
@@ -90,8 +93,8 @@ const inputs = {
     "question": "",
     "temperature": 1
   }
-const prediction = await each.predictions.create({
-    model: 'blip-2'
+const prediction = await each.prediction.create({
+    model: 'blip-2',
     version: '0.0.1',
     input: inputs
 });
@@ -100,7 +103,7 @@ const prediction = await each.predictions.create({
 ### Run a Prediction
 
 ```javascript
-const prediction = await each.predictions.run({
+const prediction = await each.prediction.run({
   model: "blip-2",
   version: "0.0.1",
   input: inputs,
@@ -110,11 +113,11 @@ const prediction = await each.predictions.run({
 ### Get a Prediction
 
 ```javascript
-const prediction = await each.predictions.get("predictionId");
+const prediction = await each.prediction.get("predictionId");
 ```
 
 ### Cancel a Prediction
 
 ```javascript
-const prediction = await each.predictions.cancel("predictionId");
+const prediction = await each.prediction.cancel("predictionId");
 ```
