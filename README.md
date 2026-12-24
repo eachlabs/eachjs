@@ -31,6 +31,8 @@ const each = new Each({
 });
 ```
 
+Keep the key on your server. Code that runs in a browser shows the key to every visitor.
+
 
 
 ## Flow Methods

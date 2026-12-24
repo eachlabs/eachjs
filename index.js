@@ -3,6 +3,11 @@ const packageJson = require("./package.json");
 const prediction = require("./lib/predictions");
 const flow = require("./lib/flow");
 
+function withoutKey(text, auth) {
+  const key = String(auth || "").trim();
+  return key ? text.replaceAll(key, "[API key]") : text;
+}
+
 /**
  * Each API Client
  *
@@ -27,9 +32,13 @@ class Each {
    *
    * */
   constructor(options = {}) {
-    this.auth =
-      options.auth ||
-      (typeof process !== "undefined" && process.env.EACH_API_KEY);
+    // Not enumerable, so that a printed or serialized client does not show the key.
+    Object.defineProperty(this, "auth", {
+      value:
+        options.auth ||
+        (typeof process !== "undefined" && process.env.EACH_API_KEY),
+      writable: true,
+    });
     this.flowBaseUrl =
       options.flowBaseUrl || "https://flows.eachlabs.ai/api/v1";
     this.baseUrl = options.apiBaseUrl || "https://api.eachlabs.ai/v1";
@@ -189,21 +198,27 @@ class Each {
       }
     }
 
+    try {
+      new Headers(headers);
+    } catch {
+      // The original error repeats the header value, which can be the API key.
+      throw new Error(
+        "[EACH] [ERROR] A request header has a character that is not allowed. Check the API key"
+      );
+    }
+
     const init = {
       method,
       headers,
       body: data ? JSON.stringify(data) : undefined,
     };
 
-    console.log(init);
     const _fetch = this.fetch;
-    console.log(url.href);
     const response = await _fetch(url, init);
 
     if (!response.ok) {
-      const request = new Request(url, init);
       const responseText = await response.text();
-      throw new Error("Request failed: " + responseText);
+      throw new Error("Request failed: " + withoutKey(responseText, auth));
     }
 
     return response;
